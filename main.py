@@ -137,14 +137,6 @@ def _factor_residual(m):
     return out
 
 
-def _estimate_iterations(hard):
-    """Rough rho work: iterations ~ n^(1/4) for a balanced semiprime."""
-    total = 0
-    for m in hard:
-        total += isqrt(isqrt(m))
-    return total
-
-
 def main():
     indir = os.environ.get("MAKEFUN_INPUT_DIR") or "/input"
     outdir = os.environ.get("MAKEFUN_OUTPUT_DIR") or "/output"
@@ -170,27 +162,7 @@ def main():
                     entries.append((small, len(hard)))
                     hard.append(rem)
         jobs.append((name, entries))
-    results = None
-    if hard:
-        try:
-            nproc = len(os.sched_getaffinity(0))   # respects container limits
-        except AttributeError:
-            nproc = os.cpu_count() or 1
-        # ~0.5 us per rho iteration; only pay for a pool when the work pays it back
-        est = _estimate_iterations(hard) * 0.5e-6
-        if nproc > 1 and len(hard) >= 4 and est > 0.1:
-            try:  # independent numbers factor in parallel; fall back if not allowed
-                import multiprocessing as mp
-                methods = mp.get_all_start_methods()
-                forked = "fork" in methods
-                if forked or est > 2.0:   # spawn re-imports the entry per worker
-                    ctx = mp.get_context("fork" if forked else "spawn")
-                    with ctx.Pool(min(nproc, 8)) as pool:
-                        results = pool.map(_factor_residual, hard, chunksize=1)
-            except Exception:
-                results = None
-        if results is None:
-            results = [_factor_residual(m) for m in hard]
+    results = [_factor_residual(m) for m in hard]
     for name, entries in jobs:
         lines = []
         for small, idx in entries:
